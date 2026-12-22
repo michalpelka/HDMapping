@@ -2057,19 +2057,21 @@ void appendSession(SessionID id)
         session.load(fs::path(ps).string(), is_decimate, bucket_x, bucket_y, bucket_z, calculate_offset);
         session.session_file_name = ps;
 
-        // making sure irelevant session specific settings that could affect rendering are off
-        session.point_clouds_container.xz_intersection = false;
-        session.point_clouds_container.yz_intersection = false;
-        session.point_clouds_container.xy_intersection = false;
-        session.point_clouds_container.xz_grid_10x10 = false;
-        session.point_clouds_container.xz_grid_1x1 = false;
-        session.point_clouds_container.xz_grid_01x01 = false;
-        session.point_clouds_container.yz_grid_10x10 = false;
-        session.point_clouds_container.yz_grid_1x1 = false;
-        session.point_clouds_container.yz_grid_01x01 = false;
-        session.point_clouds_container.xy_grid_10x10 = false;
-        session.point_clouds_container.xy_grid_1x1 = false;
-        session.point_clouds_container.xy_grid_01x01 = false;
+        // Intersections and grids follow the Intersections menu, not the settings saved in the session; the grids
+        // are drawn from the first session in the list, whichever it is.
+        session.point_clouds_container.xz_intersection = gui_xz_intersection;
+        session.point_clouds_container.yz_intersection = gui_yz_intersection;
+        session.point_clouds_container.xy_intersection = gui_xy_intersection;
+        session.point_clouds_container.intersection_width = gui_intersection_width;
+        session.point_clouds_container.xz_grid_10x10 = gui_xz_grid_10x10;
+        session.point_clouds_container.xz_grid_1x1 = gui_xz_grid_1x1;
+        session.point_clouds_container.xz_grid_01x01 = gui_xz_grid_01x01;
+        session.point_clouds_container.yz_grid_10x10 = gui_yz_grid_10x10;
+        session.point_clouds_container.yz_grid_1x1 = gui_yz_grid_1x1;
+        session.point_clouds_container.yz_grid_01x01 = gui_yz_grid_01x01;
+        session.point_clouds_container.xy_grid_10x10 = gui_xy_grid_10x10;
+        session.point_clouds_container.xy_grid_1x1 = gui_xy_grid_1x1;
+        session.point_clouds_container.xy_grid_01x01 = gui_xy_grid_01x01;
 
         for (auto& pc : session.point_clouds_container.point_clouds)
             pc.point_size = point_size;
