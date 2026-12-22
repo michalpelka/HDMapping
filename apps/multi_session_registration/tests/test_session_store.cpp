@@ -130,3 +130,47 @@ TEST_CASE("withLoadedVector passes the loaded sessions in project order and move
     CHECK(store.at(a).session_file_name == "a.mjs");
     CHECK(store.at(b).session_file_name == "b.mjs");
 }
+
+TEST_CASE("move shifts one session and keeps the others in order")
+{
+    SessionStore store;
+    const SessionID a = store.add("a.mjs");
+    const SessionID b = store.add("b.mjs");
+    const SessionID c = store.add("c.mjs");
+
+    CHECK(store.move(c, -1));
+    CHECK(store.ids() == std::vector<SessionID>{ a, c, b });
+    CHECK(store.move(a, 2));
+    CHECK(store.ids() == std::vector<SessionID>{ c, b, a });
+
+    CHECK_FALSE(store.move(c, -1));
+    CHECK_FALSE(store.move(a, 1));
+    CHECK_FALSE(store.move(42, 0));
+    CHECK(store.ids() == std::vector<SessionID>{ c, b, a });
+}
+
+TEST_CASE("loadedIdsGroundTruthFirst puts ground truth in front and keeps project order otherwise")
+{
+    SessionStore store;
+    const SessionID a = store.add("a.mjs");
+    const SessionID b = store.add("b.mjs");
+    const SessionID c = store.add("c.laz");
+    const SessionID d = store.add("d.mjs");
+    for (const SessionID id : { a, c, d })
+        store.setLoaded(id, true);
+    store.at(c).is_ground_truth = true;
+
+    CHECK(store.loadedIdsGroundTruthFirst() == std::vector<SessionID>{ c, a, d });
+    CHECK(store.loadedIds() == std::vector<SessionID>{ a, c, d });
+
+    store.withVector(
+        store.loadedIdsGroundTruthFirst(),
+        [](std::vector<Session>& sessions)
+        {
+            REQUIRE(sessions.size() == 3);
+            CHECK(sessions[0].is_ground_truth);
+            CHECK(sessions[1].session_file_name == "a.mjs");
+        });
+    CHECK(store.ids() == std::vector<SessionID>{ a, b, c, d });
+    CHECK(store.at(c).session_file_name == "c.laz");
+}

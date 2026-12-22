@@ -72,6 +72,19 @@ std::vector<SessionID> SessionStore::loadedIds() const
     return ids;
 }
 
+std::vector<SessionID> SessionStore::loadedIdsGroundTruthFirst() const
+{
+    std::vector<SessionID> ids = loadedIds();
+    std::stable_partition(
+        ids.begin(),
+        ids.end(),
+        [this](SessionID id)
+        {
+            return sessions_.at(id).is_ground_truth;
+        });
+    return ids;
+}
+
 int SessionStore::position(SessionID id) const
 {
     const auto it = std::find(order_.begin(), order_.end(), id);
@@ -124,5 +137,18 @@ bool SessionStore::setOrder(const std::vector<SessionID>& order)
         return false;
     }
     order_ = order;
+    return true;
+}
+
+bool SessionStore::move(SessionID id, int offset)
+{
+    const int from = position(id);
+    const int to = from + offset;
+    if (from < 0 || to < 0 || to >= static_cast<int>(order_.size()))
+    {
+        return false;
+    }
+    order_.erase(order_.begin() + from);
+    order_.insert(order_.begin() + to, id);
     return true;
 }

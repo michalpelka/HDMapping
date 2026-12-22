@@ -471,10 +471,11 @@ void assignDistinctSessionColors(SessionStore& sessions)
     };
     const size_t n = sizeof(palette) / sizeof(palette[0]);
 
-    const std::vector<SessionID> ids = sessions.loadedIds();
-    for (size_t i = 0; i < ids.size(); i++)
+    // By ID, so reordering sessions or reopening the project keeps their colors.
+    for (const SessionID id : sessions.loadedIds())
     {
-        Session& session = sessions.at(ids[i]);
+        Session& session = sessions.at(id);
+        const size_t i = static_cast<size_t>(id);
         float c[3];
         if (i < n)
             std::copy(palette[i], palette[i] + 3, c);

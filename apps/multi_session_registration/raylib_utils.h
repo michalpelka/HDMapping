@@ -80,5 +80,5 @@ void renderControlPoints(const ControlPoints& control_points, const PointClouds&
 
 //! View > Points color: ScanRenderer's shader color modes (default: session color shaded by intensity).
 void pointsColorMenu();
-//! After loading: red, blue, orange, ... for the first 8 loaded sessions, then a random vivid hue (seeded by position).
+//! After loading: red, blue, orange, ... for session IDs 0-7, then a random vivid hue (seeded by the ID).
 void assignDistinctSessionColors(SessionStore& sessions);

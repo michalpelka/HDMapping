@@ -40,6 +40,8 @@ public:
     }
     //! The loaded sessions in project order.
     std::vector<SessionID> loadedIds() const;
+    //! loadedIds() with the ground truth sessions moved to the front, for code that expects ground truth first.
+    std::vector<SessionID> loadedIdsGroundTruthFirst() const;
     //! Index of the session in ids(), or -1.
     int position(SessionID id) const;
     size_t size() const
@@ -60,23 +62,31 @@ public:
 
     //! Puts the sessions in the order of `order`; false (nothing changes) if it is not a permutation of ids().
     bool setOrder(const std::vector<SessionID>& order);
+    //! Moves the session `offset` places towards the end (negative: towards the front); false (nothing changes) if
+    //! there is no such session or the new place is outside the list.
+    bool move(SessionID id, int offset);
 
-    //! Calls `f(std::vector<Session>&)` with the loaded sessions moved into a vector in project order, then moves
-    //! them back. For functions written for a vector of sessions; `f` must not add or remove sessions.
+    //! Calls `f(std::vector<Session>&)` with the sessions `ids` moved into a vector in that order, then moves them
+    //! back. For functions written for a vector of sessions; `f` must not add or remove sessions.
     template<typename F>
-    decltype(auto) withLoadedVector(F&& f);
+    decltype(auto) withVector(const std::vector<SessionID>& ids, F&& f);
+    //! withVector() with the loaded sessions in project order.
+    template<typename F>
+    decltype(auto) withLoadedVector(F&& f)
+    {
+        return withVector(loadedIds(), std::forward<F>(f));
+    }
 
 private:
     std::unordered_map<SessionID, Session> sessions_; //!< Session container
-    std::vector<SessionID> order_; //!<
+    std::vector<SessionID> order_; //!< Project order
     std::unordered_set<SessionID> loaded_;
     SessionID next_id_ = 0;
 };
 
 template<typename F>
-decltype(auto) SessionStore::withLoadedVector(F&& f)
+decltype(auto) SessionStore::withVector(const std::vector<SessionID>& ids, F&& f)
 {
-    const std::vector<SessionID> ids = loadedIds();
     std::vector<Session> vector;
     vector.reserve(ids.size());
     for (const SessionID id : ids)

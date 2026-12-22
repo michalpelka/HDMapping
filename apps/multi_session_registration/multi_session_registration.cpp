@@ -434,7 +434,9 @@ void ndt_gui()
             double rms_final = 0.0;
             double mui = 0.0;
 
-            sessions.withLoadedVector(
+            // NDT handles ground truth only as the first session.
+            sessions.withVector(
+                sessions.loadedIdsGroundTruthFirst(),
                 [](std::vector<Session>& loaded)
                 {
                     ndt.optimize(loaded, false, compute_mean_and_cov_for_bucket);
@@ -2080,20 +2082,9 @@ void appendSession(SessionID id)
     }
 }
 
-// Reorders (ground truth first), recolors and re-uploads the loaded sessions.
+// Recolors and re-uploads the loaded sessions. Their order stays as the user set it.
 void finishLoadingSessions()
 {
-    // reorder: ground truth sessions first
-    std::vector<SessionID> order;
-    for (const SessionID id : sessions.ids())
-        if (sessions.at(id).is_ground_truth)
-            order.push_back(id);
-    for (const SessionID id : sessions.ids())
-        if (!sessions.at(id).is_ground_truth)
-            order.push_back(id);
-    sessions.setOrder(order);
-
-    std::cout << "sessions reordered, ground truth should be in front" << std::endl;
     for (const SessionID id : sessions.loadedIds())
     {
         const Session& s = sessions.at(id);
@@ -2388,7 +2379,8 @@ void settings_gui()
         ImGui::SameLine();
         if (ImGui::Button("Set to origin"))
         {
-            const std::vector<SessionID> loaded = sessions.loadedIds();
+            // The reference is the ground truth session, or the first session when there is none.
+            const std::vector<SessionID> loaded = sessions.loadedIdsGroundTruthFirst();
             bool is_first_gt = false;
 
             if (!loaded.empty())
@@ -2596,8 +2588,12 @@ void settings_gui()
             ImGui::Separator();
 
             const bool sessions_ready = loaded_sessions && sessions.allLoaded();
-            if (ImGui::BeginTable("Sessions", sessions_ready ? 5 : 1, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
+            // Applied after the table: moving a session while the loop walks sessions.ids() would invalidate it.
+            SessionID move_id = InvalidSessionID;
+            int move_offset = 0;
+            if (ImGui::BeginTable("Sessions", sessions_ready ? 6 : 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
             {
+                ImGui::TableSetupColumn("Order", ImGuiTableColumnFlags_WidthFixed);
                 ImGui::TableSetupColumn("Session", ImGuiTableColumnFlags_WidthStretch);
                 if (sessions_ready)
                 {
@@ -2614,6 +2610,31 @@ void settings_gui()
                     ImGui::PushID(static_cast<int>(id));
                     ImGui::TableNextRow();
                     ImGui::TableSetColumnIndex(0);
+                    const int row = sessions.position(id);
+                    const char* order_tooltip =
+                        "Move the session up or down the list. Generated loop closures go from the upper session to the lower one.\n"
+                        "With no ground truth, fixed scans or GCPs, optimization keeps the first session in place.";
+                    ImGui::BeginDisabled(is_loop_closure_gui || row == 0);
+                    if (ImGui::ArrowButton("##up", ImGuiDir_Up))
+                    {
+                        move_id = id;
+                        move_offset = -1;
+                    }
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                        ImGui::SetTooltip("%s", order_tooltip);
+                    ImGui::EndDisabled();
+                    ImGui::SameLine(0.0f, 2.0f);
+                    ImGui::BeginDisabled(is_loop_closure_gui || row + 1 == static_cast<int>(sessions.size()));
+                    if (ImGui::ArrowButton("##down", ImGuiDir_Down))
+                    {
+                        move_id = id;
+                        move_offset = 1;
+                    }
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                        ImGui::SetTooltip("%s", order_tooltip);
+                    ImGui::EndDisabled();
+
+                    ImGui::TableSetColumnIndex(1);
                     // The ID prefixes the label: edges and the loop closure window name sessions by it.
                     const std::string prefix = std::to_string(id) + ": ";
                     const float width =
@@ -2646,24 +2667,24 @@ void settings_gui()
                                 clouds.front().local_trajectory.front().timestamps.first,
                                 clouds.back().local_trajectory.back().timestamps.first);
 
-                        ImGui::TableSetColumnIndex(1);
+                        ImGui::TableSetColumnIndex(2);
                         ImGui::BeginDisabled(is_loop_closure_gui);
                         ImGui::Checkbox("##visible", &session.visible);
                         ImGui::EndDisabled();
 
-                        ImGui::TableSetColumnIndex(2);
+                        ImGui::TableSetColumnIndex(3);
                         if (ImGui::RadioButton("##groundTruth", gt_session_id == id))
                             gt_session_id = old_gt_session_id == id ? InvalidSessionID : id;
                         if (ImGui::IsItemHovered())
                             ImGui::SetTooltip("Select session as unmovable reference");
 
-                        ImGui::TableSetColumnIndex(3);
+                        ImGui::TableSetColumnIndex(4);
                         ImGui::BeginDisabled(!session.visible || session.is_ground_truth || is_loop_closure_gui);
                         if (ImGui::RadioButton("##gizmo", gizmo_session_id == id))
                             gizmo_session_id = old_gizmo_session_id == id ? InvalidSessionID : id;
                         ImGui::EndDisabled();
 
-                        ImGui::TableSetColumnIndex(4);
+                        ImGui::TableSetColumnIndex(5);
                         ImGui::BeginDisabled(!session.visible);
                         ImGui::ColorEdit3("##color", session.render_color, ImGuiColorEditFlags_NoInputs);
                         ImGui::EndDisabled();
@@ -2677,6 +2698,8 @@ void settings_gui()
                 }
                 ImGui::EndTable();
             }
+            if (move_id != InvalidSessionID)
+                sessions.move(move_id, move_offset);
 
             if (sessions_ready)
             {
@@ -3607,10 +3630,13 @@ void display()
                     "Save all point clouds as single LAZ", mandeye::fd::LAS_LAZ_filter, ".laz", "all_sessions.laz");
                 if (!output_file_name.empty())
                 {
-                    const bool saved = sessions.withLoadedVector(
+                    const std::vector<SessionID> ids = sessions.loadedIds();
+                    const std::vector<size_t> point_source_ids(ids.begin(), ids.end());
+                    const bool saved = sessions.withVector(
+                        ids,
                         [&](std::vector<Session>& loaded)
                         {
-                            return save_all_sessions_to_las(loaded, output_file_name);
+                            return save_all_sessions_to_las(loaded, output_file_name, point_source_ids);
                         });
                     if (saved)
                         std::cout << "Saved: " << output_file_name << std::endl;
@@ -3621,7 +3647,8 @@ void display()
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip(
                     "Merge the visible scans of all visible sessions, with their current poses, into one las/laz file.\n"
-                    "point_source_ID = session position in the list. Points are written as loaded: with 'Downsample during load' on,\n"
+                    "point_source_ID = session ID (the number before the session in the list). Points are written as loaded: with "
+                    "'Downsample during load' on,\n"
                     "the file is downsampled too.");
 
             ImGui::Separator();

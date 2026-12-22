@@ -437,17 +437,7 @@ void loadSessions()
     }
     loaded_sessions = true;
 
-    // reorder: ground truth sessions first
-    std::vector<SessionID> order;
-    for (const SessionID id : sessions.ids())
-        if (sessions.at(id).is_ground_truth)
-            order.push_back(id);
-    for (const SessionID id : sessions.ids())
-        if (!sessions.at(id).is_ground_truth)
-            order.push_back(id);
-    sessions.setOrder(order);
-
-    std::cout << "sessions reordered, ground truth should be in front" << std::endl;
+    // The sessions keep the project's order.
     for (const SessionID id : sessions.ids())
     {
         const Session& s = sessions.at(id);
@@ -528,7 +518,8 @@ void save_all_sessions_as_tum_cli()
 
 void set_sessions_to_origin()
 {
-    const std::vector<SessionID> ids = sessions.loadedIds();
+    // The reference is the ground truth session, or the first session when there is none.
+    const std::vector<SessionID> ids = sessions.loadedIdsGroundTruthFirst();
     bool is_first_gt = false;
 
     if (!ids.empty() && sessions.at(ids[0]).is_ground_truth)

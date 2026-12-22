@@ -536,9 +536,17 @@ inline bool save_all_to_las(const Session& session, std::string output_las_name,
 }
 
 //! Writes the visible scans of all visible sessions, in global coordinates (pose * point + session offset), to one
-//! las/laz file. point_source_ID holds the session index, so the merged cloud can be split per session again.
-inline bool save_all_sessions_to_las(const std::vector<Session>& sessions, const std::string& output_las_name)
+//! las/laz file. point_source_ID holds point_source_ids[i] for sessions[i], or the session index when
+//! point_source_ids is empty, so the merged cloud can be split per session again.
+inline bool save_all_sessions_to_las(
+    const std::vector<Session>& sessions, const std::string& output_las_name, const std::vector<size_t>& point_source_ids = {})
 {
+    if (!point_source_ids.empty() && point_source_ids.size() != sessions.size())
+    {
+        std::cerr << "save_all_sessions_to_las: one point_source_ID per session expected" << std::endl;
+        return false;
+    }
+
     // The first visible session's offset is the file offset; other sessions are shifted to it.
     const auto first_visible = std::find_if(
         sessions.begin(),
@@ -554,9 +562,17 @@ inline bool save_all_sessions_to_las(const std::vector<Session>& sessions, const
     }
     const Eigen::Vector3d file_offset = first_visible->point_clouds_container.offset;
 
-    if (sessions.size() > 65535)
+    const auto source_id = [&](size_t session_idx)
     {
-        std::cerr << "warning: more than 65535 sessions, point_source_ID capped at 65535\n";
+        return point_source_ids.empty() ? session_idx : point_source_ids[session_idx];
+    };
+    for (size_t session_idx = 0; session_idx < sessions.size(); ++session_idx)
+    {
+        if (source_id(session_idx) > 65535)
+        {
+            std::cerr << "warning: point_source_ID above 65535, capped at 65535\n";
+            break;
+        }
     }
 
     LazWriter writer;
@@ -573,7 +589,7 @@ inline bool save_all_sessions_to_las(const std::vector<Session>& sessions, const
             continue;
 
         const Eigen::Vector3d shift = session.point_clouds_container.offset - file_offset;
-        const unsigned short psid = static_cast<unsigned short>(std::min<size_t>(session_idx, 65535));
+        const unsigned short psid = static_cast<unsigned short>(std::min<size_t>(source_id(session_idx), 65535));
 
         for (const auto& p : session.point_clouds_container.point_clouds)
         {
