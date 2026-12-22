@@ -3387,6 +3387,7 @@ bool NDT::optimize(std::vector<Session>& sessions, bool compute_only_mahalanobis
                         pose_src.ka = pose_res.ka;
                     }
 
+                    pc.m_pose = affine_matrix_from_pose_tait_bryan(pose_src);
                     pc.pose = pose_src;
                     pc.gui_translation[0] = pose_src.px;
                     pc.gui_translation[1] = pose_src.py;
@@ -3459,7 +3460,7 @@ bool NDT::optimize(std::vector<Session>& sessions, bool compute_only_mahalanobis
                 for (int j = 0; j < sessions[i].point_clouds_container.point_clouds.size(); j++)
                 {
                     sessions[i].point_clouds_container.point_clouds[j].m_pose =
-                        sessions[i].point_clouds_container.point_clouds[j].m_pose * pose_inv0;
+                        pose_inv0 * sessions[i].point_clouds_container.point_clouds[j].m_pose;
                     sessions[i].point_clouds_container.point_clouds[j].pose =
                         pose_tait_bryan_from_affine_matrix(sessions[i].point_clouds_container.point_clouds[j].m_pose);
                     sessions[i].point_clouds_container.point_clouds[j].gui_translation[0] =
